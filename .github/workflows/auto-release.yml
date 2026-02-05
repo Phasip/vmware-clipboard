@@ -1,0 +1,67 @@
+name: Auto Create Release on Tag
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build_and_release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: 'recursive'
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config autoconf automake libtool
+
+      - name: Build
+        run: |
+          make
+
+      - name: Create release and upload asset (github-script)
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const fs = require('fs');
+            const p = './vmware-clipboard';
+            const { owner, repo } = context.repo;
+            const tag = context.ref.replace('refs/tags/','');
+            console.log(`Creating release for ${tag}`);
+            const release = await github.rest.repos.createRelease({
+              owner,
+              repo,
+              tag_name: tag,
+              name: `Release ${tag}`,
+              draft: false,
+              prerelease: false,
+            });
+            const release_id = release.data.id;
+            if (fs.existsSync(p)) {
+              const stats = fs.statSync(p);
+              const data = fs.readFileSync(p);
+              await github.rest.repos.uploadReleaseAsset({
+                owner,
+                repo,
+                release_id,
+                name: require('path').basename(p),
+                data,
+                headers: {
+                  'content-type': 'application/octet-stream',
+                  'content-length': stats.size,
+                },
+              });
+              console.log(`Uploaded ${p}`);
+            } else {
+              console.log(`${p} not found, skipping upload`);
+            }
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
