@@ -1,0 +1,3 @@
+[submodule "open-vm-tools"]
+	path = open-vm-tools
+	url = https://github.com/vmware/open-vm-tools.git
